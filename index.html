@@ -191,20 +191,29 @@ const configured=!SUPABASE_URL.includes('PASTE');
 const sb=configured&&window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
 
 function persist(){ if(!user) return; try{localStorage.setItem('ev.'+user.id,JSON.stringify(events));localStorage.setItem('q.'+user.id,JSON.stringify(queue));}catch(e){} setStatus(); }
-function setStatus(){ const s=document.getElementById('sync'); if(s) s.textContent=queue.length?('⟳ '+queue.length+' waiting to sync'):'✓ synced'; }
+let lastErr='';
+function setStatus(){
+  const s=document.getElementById('sync'); if(!s) return;
+  s.textContent=queue.length?('⟳ '+queue.length+' waiting'+(lastErr?' — ERROR: '+lastErr:'')+' (tap to retry)'):'✓ synced';
+  s.style.color=(lastErr&&queue.length)?'#c62828':'';
+  s.onclick=()=>{ if(user){ lastErr=''; setStatus(); flush().then(pull); } };
+}
 const rowOf=ev=>({id:ev.id,user_id:user.id,book:ev.b,t:new Date(ev.t).toISOString(),amt:ev.amt,ideal:ev.ideal});
 function upsertEv(ev){ queue.push({op:'u',ev:{...ev}}); persist(); flush(); }
 function delEv(id){ queue.push({op:'d',id}); persist(); flush(); }
 async function flush(){
-  if(syncing||!sb||!user) return; syncing=true;
+  if(!sb){ lastErr='not connected to Supabase'; setStatus(); return; }
+  if(syncing||!user) return; syncing=true;
+  const timeout=ms=>new Promise((_,rej)=>setTimeout(()=>rej(new Error('request timed out')),ms));
   try{
     while(queue.length){
       const q=queue[0];
-      const r=q.op==='u'?await sb.from('events').upsert(rowOf(q.ev)):await sb.from('events').delete().eq('id',q.id);
-      if(r.error) break;
-      queue.shift(); persist();
+      const req=q.op==='u'?sb.from('events').upsert(rowOf(q.ev)):sb.from('events').delete().eq('id',q.id);
+      const r=await Promise.race([req,timeout(12000)]);
+      if(r.error){ lastErr=(r.error.message||'error')+(r.error.code?' ['+r.error.code+']':''); console.error(r.error); break; }
+      lastErr=''; queue.shift(); persist();
     }
-  }catch(e){}
+  }catch(e){ lastErr=String(e.message||e); }
   syncing=false; setStatus();
 }
 async function pull(){
