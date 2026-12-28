@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Books">
+<title>Book Counter</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f3f3f3;color:#222;padding-bottom:70px}
+  .hidden{display:none!important}
+  header{padding:12px 12px 4px;font-size:18px;font-weight:700}
+  header small{font-weight:400;color:#666;font-size:13px;display:block}
+  /* live banner */
+  #banner{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #ddd;padding:8px 10px;display:flex;align-items:center;gap:8px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  #banner .b{flex:1;text-align:center}
+  #banner .b small{display:block;font-size:11px;color:#666}
+  #banner .b span{font-size:17px;font-weight:700}
+  #banner .net span{font-size:22px}
+  .pos{color:#1b8a3a}.neg{color:#c62828}
+  #pend{font-size:12px;color:#b26a00;text-align:center;padding:2px}
+  .askrow{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:6px 12px 0;font-size:13px;color:#555}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px}
+  .tile{border-radius:12px;color:#fff;padding:10px;display:flex;flex-direction:column;justify-content:space-between;min-height:130px;box-shadow:0 2px 4px rgba(0,0,0,.2)}
+  .tile .name{font-size:16px;font-weight:700;line-height:1.2;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+  .tile .cat{font-size:11px;opacity:.9;margin-top:2px}
+  .ctrl{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:8px}
+  .ctrl button{width:46px;height:46px;border:none;border-radius:50%;font-size:28px;font-weight:700;background:rgba(255,255,255,.95);color:#222;line-height:1;padding:0}
+  .ctrl button:active{transform:scale(.92)}
+  .ctrl button:disabled{opacity:.4}
+  .count{flex:1;text-align:center;font-size:30px;font-weight:700;min-width:60px}
+  nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ccc;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+  nav button{flex:1;padding:16px 0;border:none;background:none;font-size:14px;font-weight:600;color:#777;border-top:3px solid transparent}
+  nav button.on{color:#0a58ca;border-top-color:#0a58ca}
+  .seg{display:flex;margin:10px;border:1px solid #0a58ca;border-radius:8px;overflow:hidden}
+  .seg button{flex:1;padding:10px 0;border:none;background:#fff;color:#0a58ca;font-size:15px;font-weight:600}
+  .seg button.on{background:#0a58ca;color:#fff}
+  .navr{display:flex;align-items:center;justify-content:space-between;margin:0 10px}
+  .navr button{width:48px;height:42px;font-size:22px;border:1px solid #ccc;background:#fff;border-radius:8px}
+  .navr span{font-weight:700;font-size:16px;text-align:center}
+  table{width:calc(100% - 20px);margin:10px;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden}
+  td,th{padding:10px 8px;border-bottom:1px solid #eee;text-align:right;font-size:14px}
+  td:first-child,th:first-child{text-align:left;padding-left:12px}
+  th{font-size:12px;color:#555;background:#fafafa}
+  tr.total td{background:#e8f0fe;font-weight:700}
+  tr.sub td{font-size:12px;color:#555;padding:5px 8px 5px 22px}
+  h3{margin:16px 12px 0;font-size:13px;color:#555;text-transform:uppercase;letter-spacing:.5px}
+  .note{margin:8px 12px;font-size:12px;color:#666}
+  .actions{display:flex;gap:8px;margin:12px 10px}
+  .actions button{flex:1;padding:12px;border:1px solid #888;border-radius:8px;background:#fff;font-size:14px}
+  .tgl{margin:0 10px;font-size:13px;color:#555;display:flex;align-items:center;gap:6px}
+  /* log */
+  .row{display:flex;align-items:center;gap:8px;background:#fff;margin:6px 10px;padding:10px;border-radius:10px;border-left:6px solid #999}
+  .row .t{font-size:12px;color:#666;width:54px}
+  .row .n{flex:1;font-size:15px;font-weight:600;line-height:1.2}
+  .row .a{text-align:right;font-weight:700;font-size:15px}
+  .row .a small{display:block;font-size:11px;font-weight:400}
+  /* sheet */
+  #ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end}
+  #sheet{background:#fff;width:100%;border-radius:16px 16px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  #sheet h2{margin:0 0 2px;font-size:19px}
+  #sheet .sub{color:#666;font-size:13px;margin-bottom:10px}
+  #amt{width:100%;font-size:34px;padding:10px;border:2px solid #0a58ca;border-radius:10px;text-align:center}
+  .srow{display:flex;gap:8px;margin-top:10px}
+  .srow button{flex:1;padding:16px 4px;font-size:16px;font-weight:700;border-radius:10px;border:1px solid #888;background:#fff}
+  .srow .pri{background:#0a58ca;color:#fff;border-color:#0a58ca}
+  .srow .ok{background:#1b8a3a;color:#fff;border-color:#1b8a3a}
+  .srow .del{color:#c62828;border-color:#c62828}
+  svg text{font-family:inherit}
+</style>
+</head>
+<body>
+
+<div id="banner">
+  <div class="b"><small>Collected today</small><span id="bCol">$0</span></div>
+  <div class="b"><small>Should be</small><span id="bIdeal">$0</span></div>
+  <div class="b net"><small>Net</small><span id="bNet">$0</span></div>
+</div>
+<div id="pend" class="hidden"></div>
+
+<div id="countView">
+  <div class="askrow"><label><input type="checkbox" id="askChk"> Ask amount on +</label></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<div id="logView" class="hidden">
+  <header>Log <small>Tap an entry to edit or delete</small></header>
+  <div class="navr"><button id="lprev">‹</button><span id="llabel"></span><button id="lnext">›</button></div>
+  <div id="logList"></div>
+  <div class="actions"><button id="exportBtn">Export all as CSV</button></div>
+</div>
+
+<div id="recView" class="hidden">
+  <header>Records</header>
+  <div class="seg" id="seg"></div>
+  <div class="navr"><button id="prev">‹</button><span id="plabel"></span><button id="next">›</button></div>
+  <table id="tbl"></table>
+  <h3>By book</h3>
+  <table id="tbl2"></table>
+  <div class="note">Big total includes 44 books per SB Set. Stacks and SB Sets also have their own rows. Net = collected minus ideal price (only for sales with an amount entered).</div>
+</div>
+
+<div id="cmpView" class="hidden">
+  <header>Compare</header>
+  <div class="seg" id="cseg"></div>
+  <label class="tgl"><input type="checkbox" id="toDate" checked> Compare to same point in previous period (fair when period is not over)</label>
+  <div class="note" id="cmpLabel"></div>
+  <table id="ctbl"></table>
+  <h3>Total books, last 6 periods</h3>
+  <div id="chart" style="margin:6px 10px"></div>
+  <h3>Net (collected − ideal), last 6 periods</h3>
+  <div id="chart2" style="margin:6px 10px"></div>
+</div>
+
+<nav>
+  <button id="tabCount" class="on">Count</button>
+  <button id="tabLog">Log</button>
+  <button id="tabRec">Records</button>
+  <button id="tabCmp">Compare</button>
+</nav>
+
+<div id="ov" class="hidden"><div id="sheet">
+  <h2 id="shTitle"></h2><div class="sub" id="shSub"></div>
+  <input id="amt" type="number" inputmode="decimal" step="0.01" placeholder="Amount collected $">
+  <div class="srow" id="shBtns"></div>
+</div></div>
+
+<script>
+// ===== EDIT THIS LIST to change tiles / prices =====
+// cat: category in records. price: ideal selling price. color: tile color.
+const BOOKS = [
+  {id:'nod',  name:'Nectar of Devotion',            cat:'Maha-big', price:8.5, color:'#c0392b'},
+  {id:'bgh',  name:'Bhagavad Gita (Hard)',          cat:'Maha-big', price:8.5, color:'#d35400'},
+  {id:'bgs',  name:'Bhagavad Gita (Soft)',          cat:'Maha-big', price:7,   color:'#e59866'},
+  {id:'sb1',  name:'Srimad Bhagavatam Canto 1',     cat:'Maha-big', price:8.5, color:'#8e44ad'},
+  {id:'kb',   name:'Krishna Book',                  cat:'Maha-big', price:8.5, color:'#2c3e50'},
+  {id:'ssrh', name:'Science of Self-Realization (Hard)', cat:'Big', price:8.5, color:'#16a085'},
+  {id:'ssrs', name:'Science of Self-Realization (Soft)', cat:'Big', price:5,   color:'#48c9b0'},
+  {id:'jsd',  name:'Journey of Self-Discovery',     cat:'Big',      price:8.5, color:'#2980b9'},
+  {id:'tlc',  name:'Teachings of Lord Chaitanya',   cat:'Big',      price:8.5, color:'#27ae60'},
+  {id:'rv',   name:'Raja Vidya',                    cat:'Small',    price:2,   color:'#e67e22'},
+  {id:'poy',  name:'Perfection of Yoga',            cat:'Small',    price:2,   color:'#7f8c8d'},
+  {id:'bbd',  name:'Beyond Birth & Death',          cat:'Small',    price:2,   color:'#c2185b'},
+  {id:'pqpa', name:'Perfect Questions, Perfect Answers', cat:'Small', price:2, color:'#00838f'},
+  {id:'ejop', name:'Easy Journey to Other Planets', cat:'Small',    price:2,   color:'#6d4c41'},
+  {id:'cbh',  name:'Chant & Be Happy',              cat:'Small',    price:2,   color:'#5e35b1'},
+  {id:'bhk',  name:'Bhakta Stack',                  cat:'Bhakta Stack',     price:15,  color:'#388e3c'},
+  {id:'sap',  name:'Saptarishi Stack',              cat:'Saptarishi Stack', price:59,  color:'#b71c1c'},
+  {id:'sbset',name:'SB Set (44 books)',             cat:'SB Set',   price:301, color:'#1565c0'},
+];
+const CATS = ['Small','Medium','Big','Maha-big','Bhakta Stack','Saptarishi Stack','SB Set'];
+const SB_SET_SIZE = 44;
+// ===================================================
+
+const KEY='bookEvents.v1', ASK='askAmount';
+const MAP = Object.fromEntries(BOOKS.map(b=>[b.id,b]));
+const OLD = {bg:'bgh', ssr:'ssrh'};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let events=[]; try{events=JSON.parse(localStorage.getItem(KEY)||'[]');}catch(e){}
+events.forEach(e=>{ if(OLD[e.b]) e.b=OLD[e.b]; if(!e.id) e.id=uid(); if(e.amt===undefined) e.amt=null; if(e.ideal===undefined) e.ideal=(MAP[e.b]||{}).price||0; });
+let askMode=true; try{ askMode = localStorage.getItem(ASK)!=='0'; }catch(e){}
+function save(){ try{localStorage.setItem(KEY,JSON.stringify(events));}catch(e){} }
+
+const $=id=>document.getElementById(id);
+const startOfDay=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+const r2=n=>Math.round(n*100)/100;
+const money=n=>'$'+Math.abs(r2(n)).toFixed(2).replace(/\.00$/,'');
+const smoney=n=>(n<0?'−':(n>0?'+':''))+money(n);
+const cls=n=>n>0?'pos':(n<0?'neg':'');
+
+// ---------- stats ----------
+function stats(s,e){
+  const evs=events.filter(x=>x.t>=s&&x.t<e);
+  const byBook={}; BOOKS.forEach(b=>byBook[b.id]=0);
+  const cat={}; CATS.forEach(c=>cat[c]={n:0,col:0,net:0});
+  let col=0,ideal=0,pend=0;
+  evs.forEach(x=>{
+    const b=MAP[x.b]; if(!b) return;
+    byBook[x.b]++; const c=cat[b.cat]; c.n++;
+    if(x.amt==null) pend++; else { c.col+=x.amt; c.net+=x.amt-x.ideal; col+=x.amt; ideal+=x.ideal; }
+  });
+  const sets=cat['SB Set'].n;
+  const big=cat['Big'].n+sets*SB_SET_SIZE;
+  const total=cat['Small'].n+cat['Medium'].n+big+cat['Maha-big'].n;
+  return {byBook,cat,col,ideal,net:col-ideal,pend,sets,big,total,count:evs.length};
+}
+function range(period,offset){
+  const n=new Date(); let s,e,label,short;
+  if(period==='Day'){
+    s=new Date(n.getFullYear(),n.getMonth(),n.getDate()+offset); e=new Date(s.getFullYear(),s.getMonth(),s.getDate()+1);
+    label=s.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+    short=s.toLocaleDateString(undefined,{weekday:'short'});
+  } else if(period==='Week'){
+    const dow=(n.getDay()+6)%7;
+    s=new Date(n.getFullYear(),n.getMonth(),n.getDate()-dow+offset*7); e=new Date(s.getFullYear(),s.getMonth(),s.getDate()+7);
+    const last=new Date(e.getTime()-1);
+    label=s.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' – '+last.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+    short=(s.getMonth()+1)+'/'+s.getDate();
+  } else if(period==='Month'){
+    s=new Date(n.getFullYear(),n.getMonth()+offset,1); e=new Date(s.getFullYear(),s.getMonth()+1,1);
+    label=s.toLocaleDateString(undefined,{month:'long',year:'numeric'}); short=s.toLocaleDateString(undefined,{month:'short'});
+  } else {
+    s=new Date(n.getFullYear()+offset,0,1); e=new Date(s.getFullYear()+1,0,1); label=short=String(s.getFullYear());
+  }
+  return {s:s.getTime(),e:e.getTime(),label,short};
+}
+
+// ---------- count screen ----------
+function renderBanner(){
+  const r=range('Day',0), st=stats(r.s,r.e);
+  $('bCol').textContent=money(st.col); $('bIdeal').textContent=money(st.ideal);
+  const nb=$('bNet'); nb.textContent=smoney(st.net); nb.className=cls(st.net);
+  const p=$('pend'); if(st.pend>0){p.textContent=st.pend+' sale(s) today have no amount yet (not in net). Add in Log tab.';p.classList.remove('hidden');} else p.classList.add('hidden');
+}
+function renderGrid(){
+  const r=range('Day',0), st=stats(r.s,r.e);
+  $('askChk').checked=askMode;
+  $('grid').innerHTML=BOOKS.map(b=>{
+    const n=st.byBook[b.id];
+    return `<div class="tile" style="background:${b.color}">
+      <div><div class="name">${b.name}</div><div class="cat">${b.cat} · ${money(b.price)}</div></div>
+      <div class="ctrl">
+        <button data-act="minus" data-id="${b.id}" ${n===0?'disabled':''}>−</button>
+        <div class="count">${n}</div>
+        <button data-act="plus" data-id="${b.id}">+</button>
+      </div></div>`;}).join('');
+  renderBanner();
+}
+$('askChk').onchange=e=>{askMode=e.target.checked;try{localStorage.setItem(ASK,askMode?'1':'0');}catch(x){}};
+function addEvent(id,amt){ events.push({id:uid(),b:id,t:Date.now(),amt:amt,ideal:MAP[id].price}); save(); renderGrid(); }
+$('grid').addEventListener('click',e=>{
+  const btn=e.target.closest('button'); if(!btn) return; const id=btn.dataset.id;
+  if(btn.dataset.act==='plus'){ if(askMode) openAdd(id); else addEvent(id,null); }
+  else{
+    const s=startOfDay(new Date()).getTime();
+    for(let i=events.length-1;i>=0;i--){ if(events[i].b===id&&events[i].t>=s){events.splice(i,1);break;} }
+    save(); renderGrid();
+  }
+});
+
+// ---------- sheet (add / edit) ----------
+let ctx=null;
+function btn(label,cls_,fn){const b=document.createElement('button');b.textContent=label;if(cls_)b.className=cls_;b.onclick=fn;return b;}
+function closeSheet(){ $('ov').classList.add('hidden'); $('amt').blur(); ctx=null; }
+function openSheet(title,sub,val,buttons){
+  $('shTitle').textContent=title; $('shSub').textContent=sub; $('amt').value=val==null?'':val;
+  const row=$('shBtns'); row.innerHTML=''; buttons.forEach(b=>row.appendChild(b));
+  $('ov').classList.remove('hidden'); setTimeout(()=>$('amt').focus(),50);
+}
+function parseAmt(){ const v=$('amt').value.trim(); if(v==='') return undefined; const n=parseFloat(v); return isNaN(n)?undefined:r2(n); }
+function openAdd(id){
+  const b=MAP[id]; ctx={id};
+  const saveFn=()=>{const a=parseAmt(); if(a===undefined){$('amt').focus();return;} addEvent(id,a); closeSheet();};
+  openSheet(b.name,'Ideal price '+money(b.price)+' · type amount collected',null,[
+    btn('Skip','',()=>{addEvent(id,null);closeSheet();}),
+    btn('Ideal '+money(b.price),'pri',()=>{addEvent(id,b.price);closeSheet();}),
+    btn('Save','ok',saveFn)]);
+}
+function openEdit(evId){
+  const ev=events.find(x=>x.id===evId); if(!ev) return; const b=MAP[ev.b];
+  openSheet(b.name,new Date(ev.t).toLocaleString()+' · ideal '+money(ev.ideal),ev.amt,[
+    btn('Delete','del',()=>{ if(confirm('Delete this sale?')){events=events.filter(x=>x.id!==evId);save();closeSheet();refreshAll();} }),
+    btn('Ideal','pri',()=>{$('amt').value=ev.ideal;}),
+    btn('Save','ok',()=>{const v=$('amt').value.trim(); ev.amt=v===''?null:r2(parseFloat(v)); if(isNaN(ev.amt))ev.amt=null; save();closeSheet();refreshAll();})]);
+}
+$('ov').addEventListener('click',e=>{ if(e.target.id==='ov') closeSheet(); });
+$('amt').addEventListener('keydown',e=>{ if(e.key==='Enter'){ const ok=$('shBtns').querySelector('.ok'); if(ok) ok.click(); } });
+
+// ---------- log ----------
+let logOff=0;
+$('lprev').onclick=()=>{logOff--;renderLog();};
+$('lnext').onclick=()=>{if(logOff<0){logOff++;renderLog();}};
+function renderLog(){
+  const r=range('Day',logOff); $('llabel').textContent=r.label; $('lnext').style.visibility=logOff<0?'visible':'hidden';
+  const evs=events.filter(x=>x.t>=r.s&&x.t<r.e).sort((a,b)=>b.t-a.t);
+  const st=stats(r.s,r.e);
+  let html=`<div class="note"><b>${st.count}</b> sales · collected <b>${money(st.col)}</b> · should be <b>${money(st.ideal)}</b> · net <b class="${cls(st.net)}">${smoney(st.net)}</b></div>`;
+  html+=evs.map(x=>{
+    const b=MAP[x.b]||{name:x.b,color:'#999'}; const d=x.amt==null?null:x.amt-x.ideal;
+    return `<div class="row" data-id="${x.id}" style="border-left-color:${b.color}">
+      <div class="t">${new Date(x.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</div>
+      <div class="n">${b.name}</div>
+      <div class="a">${x.amt==null?'<span style="color:#b26a00">add $</span>':money(x.amt)}<small class="${d==null?'':cls(d)}">${d==null?'ideal '+money(x.ideal):smoney(d)+' vs '+money(x.ideal)}</small></div></div>`;
+  }).join('') || '<div class="note">No sales this day.</div>';
+  $('logList').innerHTML=html;
+}
+$('logList').addEventListener('click',e=>{const r=e.target.closest('.row'); if(r) openEdit(r.dataset.id);});
+$('exportBtn').onclick=()=>{
+  const lines=['datetime,book,category,amount,ideal'].concat(events.slice().sort((a,b)=>a.t-b.t).map(x=>{
+    const b=MAP[x.b]||{name:x.b,cat:''};
+    return `${new Date(x.t).toLocaleString().replace(/,/g,'')},"${b.name}",${b.cat},${x.amt==null?'':x.amt},${x.ideal}`;}));
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'})); a.download='books.csv'; a.click();
+};
+
+// ---------- records ----------
+let period='Day',offset=0;
+['Day','Week','Month','Year'].forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{period=p;offset=0;renderRec();};$('seg').appendChild(b);});
+$('prev').onclick=()=>{offset--;renderRec();};
+$('next').onclick=()=>{if(offset<0){offset++;renderRec();}};
+function renderRec(){
+  [...$('seg').children].forEach(b=>b.classList.toggle('on',b.textContent===period));
+  const r=range(period,offset); $('plabel').textContent=r.label; $('next').style.visibility=offset<0?'visible':'hidden';
+  const st=stats(r.s,r.e);
+  let rows='<tr><th>Category</th><th>Books</th><th>Collected</th><th>Net</th></tr>';
+  CATS.forEach(c=>{
+    const v=st.cat[c]; const n=c==='Big'?st.big:v.n;
+    rows+=`<tr><td>${c}</td><td>${n}</td><td>${money(v.col)}</td><td class="${cls(v.net)}">${smoney(v.net)}</td></tr>`;
+    if(c==='Big'&&st.sets>0) rows+=`<tr class="sub"><td>incl. ${st.sets} SB set × ${SB_SET_SIZE}</td><td>${st.sets*SB_SET_SIZE}</td><td></td><td></td></tr>`;
+  });
+  rows+=`<tr class="total"><td>Total (all rows)</td><td>${st.total}</td><td>${money(st.col)}</td><td class="${cls(st.net)}">${smoney(st.net)}</td></tr>`;
+  $('tbl').innerHTML=rows;
+  $('tbl2').innerHTML=BOOKS.filter(b=>st.byBook[b.id]>0).map(b=>`<tr><td>${b.name}</td><td>${st.byBook[b.id]}</td></tr>`).join('')||'<tr><td>Nothing recorded</td><td></td></tr>';
+}
+
+// ---------- compare ----------
+let cper='Week';
+['Day','Week','Month','Year'].forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{cper=p;renderCmp();};$('cseg').appendChild(b);});
+$('toDate').onchange=renderCmp;
+function delta(cur,prev,f){
+  const d=cur-prev; const pct=prev?Math.round(d/Math.abs(prev)*100)+'%':'—';
+  const arrow=d>0?'▲':(d<0?'▼':'•');
+  return `<td class="${cls(d)}">${arrow} ${f?smoney(d):(d>0?'+':'')+r2(d)} <small>(${pct})</small></td>`;
+}
+function renderCmp(){
+  [...$('cseg').children].forEach(b=>b.classList.toggle('on',b.textContent===cper));
+  const cur=range(cper,0), prev=range(cper,-1);
+  let cs=cur.s, ce=Date.now()+1, ps=prev.s, pe=prev.e;
+  if($('toDate').checked){ pe=Math.min(prev.e,prev.s+(Date.now()-cur.s)+1); } else ce=cur.e;
+  const a=stats(cs,ce), b=stats(ps,pe);
+  $('cmpLabel').textContent='This: '+cur.label+'  vs  Previous: '+prev.label+($('toDate').checked?' (same point)':'');
+  const line=(label,c,p,f,cl)=>`<tr${cl?' class="total"':''}><td>${label}</td><td>${f?money(p):p}</td><td>${f?money(c):c}</td>${delta(c,p,f)}</tr>`;
+  let rows='<tr><th>Category</th><th>Prev</th><th>This</th><th>Change</th></tr>';
+  CATS.forEach(c=>{ const cv=c==='Big'?a.big:a.cat[c].n, pv=c==='Big'?b.big:b.cat[c].n; rows+=line(c,cv,pv); });
+  rows+=line('Total books',a.total,b.total,false,true);
+  rows+=line('Collected',a.col,b.col,true,true);
+  rows+=line('Net vs ideal',a.net,b.net,true,true);
+  $('ctbl').innerHTML=rows;
+  const pts=[]; for(let i=5;i>=0;i--){const r=range(cper,-i); const s=stats(r.s,r.e); pts.push({l:r.short,total:s.total,net:s.net});}
+  $('chart').innerHTML=bars(pts.map(p=>({l:p.l,v:p.total})),false);
+  $('chart2').innerHTML=bars(pts.map(p=>({l:p.l,v:p.net})),true);
+}
+function bars(d,money_){
+  const W=340,H=150,pad=22,bw=W/d.length;
+  const max=Math.max(1,...d.map(x=>Math.abs(x.v)));
+  const hasNeg=d.some(x=>x.v<0);
+  const base=hasNeg?H/2+4:H-pad;
+  const scale=(hasNeg?(H/2-pad):(H-pad*2))/max;
+  let s=`<svg viewBox="0 0 ${W} ${H+14}" width="100%" style="background:#fff;border-radius:10px">`;
+  s+=`<line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="#ccc"/>`;
+  d.forEach((x,i)=>{
+    const h=Math.abs(x.v)*scale, bx=i*bw+bw*0.2, w=bw*0.6, last=i===d.length-1;
+    const y=x.v>=0?base-h:base;
+    const col=money_?(x.v>=0?'#1b8a3a':'#c62828'):(last?'#0a58ca':'#9db7e8');
+    s+=`<rect x="${bx}" y="${y}" width="${w}" height="${Math.max(h,1)}" rx="3" fill="${col}"/>`;
+    s+=`<text x="${bx+w/2}" y="${x.v>=0?y-4:y+h+12}" font-size="11" text-anchor="middle" fill="#333">${money_?smoney(x.v):x.v}</text>`;
+    s+=`<text x="${bx+w/2}" y="${H+8}" font-size="11" text-anchor="middle" fill="#666">${x.l}</text>`;
+  });
+  return s+'</svg>';
+}
+
+// ---------- tabs ----------
+const VIEWS={count:'countView',log:'logView',rec:'recView',cmp:'cmpView'};
+const TABS={count:'tabCount',log:'tabLog',rec:'tabRec',cmp:'tabCmp'};
+function show(w){
+  Object.keys(VIEWS).forEach(k=>{ $(VIEWS[k]).classList.toggle('hidden',k!==w); $(TABS[k]).classList.toggle('on',k===w); });
+  cur=w; refreshAll();
+}
+let cur='count';
+function refreshAll(){ renderBanner(); if(cur==='count')renderGrid(); if(cur==='log')renderLog(); if(cur==='rec')renderRec(); if(cur==='cmp')renderCmp(); }
+Object.keys(TABS).forEach(k=>$(TABS[k]).onclick=()=>show(k));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAll();});
+refreshAll();
+</script>
+</body>
+</html>
