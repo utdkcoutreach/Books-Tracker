@@ -69,6 +69,13 @@
   .srow .ok{background:#1b8a3a;color:#fff;border-color:#1b8a3a}
   .srow .del{color:#c62828;border-color:#c62828}
   svg text{font-family:inherit}
+  #auth{position:fixed;inset:0;background:#f3f3f3;z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
+  #auth .card{background:#fff;width:100%;max-width:380px;border-radius:14px;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+  #auth h1{margin:0 0 12px;font-size:22px}
+  #auth input{width:100%;font-size:17px;padding:12px;margin-bottom:10px;border:1px solid #bbb;border-radius:8px}
+  #auth .go{width:100%;padding:14px;font-size:17px;font-weight:700;border:none;border-radius:8px;background:#0a58ca;color:#fff}
+  #auth .swap{display:block;text-align:center;margin-top:12px;font-size:14px;color:#0a58ca}
+  #auth .msg{font-size:13px;color:#c62828;margin-bottom:8px;min-height:16px}
 </style>
 </head>
 <body>
@@ -81,7 +88,7 @@
 <div id="pend" class="hidden"></div>
 
 <div id="countView">
-  <div class="askrow"><label><input type="checkbox" id="askChk"> Ask amount on +</label></div>
+  <div class="askrow" style="justify-content:space-between"><span><b id="who"></b> · <span id="sync"></span> · <a href="#" id="signout">Sign out</a></span><label><input type="checkbox" id="askChk"> Ask amount on +</label></div>
   <div class="grid" id="grid"></div>
 </div>
 
@@ -127,6 +134,17 @@
   <div class="srow" id="shBtns"></div>
 </div></div>
 
+<div id="auth"><div class="card">
+  <h1 id="aTitle">Sign in</h1>
+  <input id="aName" class="hidden" type="text" placeholder="Your name (shown in the app)" autocomplete="name">
+  <input id="aEmail" type="email" placeholder="Email" autocomplete="email" autocapitalize="none">
+  <input id="aPass" type="password" placeholder="Password (min 6 characters)" autocomplete="current-password">
+  <div class="msg" id="aMsg"></div>
+  <button class="go" id="aGo">Sign in</button>
+  <a class="swap" href="#" id="aSwap">New here? Create account</a>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 // ===== EDIT THIS LIST to change tiles / prices =====
 // cat: category in records. price: ideal selling price. color: tile color.
@@ -154,14 +172,52 @@ const CATS = ['Small','Medium','Big','Maha-big','Bhakta Stack','Saptarishi Stack
 const SB_SET_SIZE = 44;
 // ===================================================
 
-const KEY='bookEvents.v1', ASK='askAmount';
+// ===== SUPABASE SETTINGS (paste yours from Supabase > Project Settings > API) =====
+const SUPABASE_URL='https://feqiaklwbetbqvtvwzbh.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_1ziiGkHpc-4Y5xHIhvgrOQ_fnZEpFXG';
+// ==================================================================================
+
+const LEGACY='bookEvents.v1', ASK='askAmount';
 const MAP = Object.fromEntries(BOOKS.map(b=>[b.id,b]));
 const OLD = {bg:'bgh', ssr:'ssrh'};
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-let events=[]; try{events=JSON.parse(localStorage.getItem(KEY)||'[]');}catch(e){}
-events.forEach(e=>{ if(OLD[e.b]) e.b=OLD[e.b]; if(!e.id) e.id=uid(); if(e.amt===undefined) e.amt=null; if(e.ideal===undefined) e.ideal=(MAP[e.b]||{}).price||0; });
+// Tile order: stacks first (SB Set, Saptarishi, Bhakta), then all books A-Z
+const STACK_ORDER=['sbset','sap','bhk'];
+const TILES=STACK_ORDER.map(id=>MAP[id]).concat(BOOKS.filter(b=>!STACK_ORDER.includes(b.id)).sort((a,b)=>a.name.localeCompare(b.name)));
+const uid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16);});
+let events=[], queue=[], user=null, syncing=false;
 let askMode=true; try{ askMode = localStorage.getItem(ASK)!=='0'; }catch(e){}
-function save(){ try{localStorage.setItem(KEY,JSON.stringify(events));}catch(e){} }
+
+const configured=!SUPABASE_URL.includes('PASTE');
+const sb=configured&&window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+
+function persist(){ if(!user) return; try{localStorage.setItem('ev.'+user.id,JSON.stringify(events));localStorage.setItem('q.'+user.id,JSON.stringify(queue));}catch(e){} setStatus(); }
+function setStatus(){ const s=document.getElementById('sync'); if(s) s.textContent=queue.length?('⟳ '+queue.length+' waiting to sync'):'✓ synced'; }
+const rowOf=ev=>({id:ev.id,user_id:user.id,book:ev.b,t:new Date(ev.t).toISOString(),amt:ev.amt,ideal:ev.ideal});
+function upsertEv(ev){ queue.push({op:'u',ev:{...ev}}); persist(); flush(); }
+function delEv(id){ queue.push({op:'d',id}); persist(); flush(); }
+async function flush(){
+  if(syncing||!sb||!user) return; syncing=true;
+  try{
+    while(queue.length){
+      const q=queue[0];
+      const r=q.op==='u'?await sb.from('events').upsert(rowOf(q.ev)):await sb.from('events').delete().eq('id',q.id);
+      if(r.error) break;
+      queue.shift(); persist();
+    }
+  }catch(e){}
+  syncing=false; setStatus();
+}
+async function pull(){
+  if(!sb||!user||queue.length) return;
+  const all=[]; let from=0;
+  for(;;){
+    const {data,error}=await sb.from('events').select('*').order('t').range(from,from+999);
+    if(error) return; all.push(...data); if(data.length<1000) break; from+=1000;
+  }
+  if(queue.length) return;
+  events=all.map(r=>({id:r.id,b:r.book,t:new Date(r.t).getTime(),amt:r.amt==null?null:Number(r.amt),ideal:Number(r.ideal)}));
+  persist(); refreshAll();
+}
 
 const $=id=>document.getElementById(id);
 const startOfDay=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
@@ -217,7 +273,7 @@ function renderBanner(){
 function renderGrid(){
   const r=range('Day',0), st=stats(r.s,r.e);
   $('askChk').checked=askMode;
-  $('grid').innerHTML=BOOKS.map(b=>{
+  $('grid').innerHTML=TILES.map(b=>{
     const n=st.byBook[b.id];
     return `<div class="tile" style="background:${b.color}">
       <div><div class="name">${b.name}</div><div class="cat">${b.cat} · ${money(b.price)}</div></div>
@@ -229,14 +285,14 @@ function renderGrid(){
   renderBanner();
 }
 $('askChk').onchange=e=>{askMode=e.target.checked;try{localStorage.setItem(ASK,askMode?'1':'0');}catch(x){}};
-function addEvent(id,amt){ events.push({id:uid(),b:id,t:Date.now(),amt:amt,ideal:MAP[id].price}); save(); renderGrid(); }
+function addEvent(id,amt){ const ev={id:uid(),b:id,t:Date.now(),amt:amt,ideal:MAP[id].price}; events.push(ev); upsertEv(ev); renderGrid(); }
 $('grid').addEventListener('click',e=>{
   const btn=e.target.closest('button'); if(!btn) return; const id=btn.dataset.id;
   if(btn.dataset.act==='plus'){ if(askMode) openAdd(id); else addEvent(id,null); }
   else{
     const s=startOfDay(new Date()).getTime();
-    for(let i=events.length-1;i>=0;i--){ if(events[i].b===id&&events[i].t>=s){events.splice(i,1);break;} }
-    save(); renderGrid();
+    for(let i=events.length-1;i>=0;i--){ if(events[i].b===id&&events[i].t>=s){const [rm]=events.splice(i,1);delEv(rm.id);break;} }
+    renderGrid();
   }
 });
 
@@ -261,9 +317,9 @@ function openAdd(id){
 function openEdit(evId){
   const ev=events.find(x=>x.id===evId); if(!ev) return; const b=MAP[ev.b];
   openSheet(b.name,new Date(ev.t).toLocaleString()+' · ideal '+money(ev.ideal),ev.amt,[
-    btn('Delete','del',()=>{ if(confirm('Delete this sale?')){events=events.filter(x=>x.id!==evId);save();closeSheet();refreshAll();} }),
+    btn('Delete','del',()=>{ if(confirm('Delete this sale?')){events=events.filter(x=>x.id!==evId);delEv(evId);closeSheet();refreshAll();} }),
     btn('Ideal','pri',()=>{$('amt').value=ev.ideal;}),
-    btn('Save','ok',()=>{const v=$('amt').value.trim(); ev.amt=v===''?null:r2(parseFloat(v)); if(isNaN(ev.amt))ev.amt=null; save();closeSheet();refreshAll();})]);
+    btn('Save','ok',()=>{const v=$('amt').value.trim(); ev.amt=v===''?null:r2(parseFloat(v)); if(isNaN(ev.amt))ev.amt=null; upsertEv(ev);closeSheet();refreshAll();})]);
 }
 $('ov').addEventListener('click',e=>{ if(e.target.id==='ov') closeSheet(); });
 $('amt').addEventListener('keydown',e=>{ if(e.key==='Enter'){ const ok=$('shBtns').querySelector('.ok'); if(ok) ok.click(); } });
@@ -371,7 +427,57 @@ let cur='count';
 function refreshAll(){ renderBanner(); if(cur==='count')renderGrid(); if(cur==='log')renderLog(); if(cur==='rec')renderRec(); if(cur==='cmp')renderCmp(); }
 Object.keys(TABS).forEach(k=>$(TABS[k]).onclick=()=>show(k));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAll();});
-refreshAll();
+
+// ---------- login ----------
+let signup=false;
+function authMode(s){
+  signup=s; $('aTitle').textContent=s?'Create account':'Sign in'; $('aGo').textContent=s?'Create account':'Sign in';
+  $('aName').classList.toggle('hidden',!s); $('aSwap').textContent=s?'Have an account? Sign in':'New here? Create account';
+  $('aPass').autocomplete=s?'new-password':'current-password'; $('aMsg').textContent='';
+}
+$('aSwap').onclick=e=>{e.preventDefault();authMode(!signup);};
+$('aGo').onclick=async()=>{
+  const msg=$('aMsg'); msg.style.color='#c62828';
+  if(!sb){msg.textContent='App not connected to Supabase yet (see settings at top of script).';return;}
+  const email=$('aEmail').value.trim().toLowerCase(), password=$('aPass').value, name=$('aName').value.trim();
+  if(!email||!password){msg.textContent='Enter email and password.';return;}
+  if(signup&&!name){msg.textContent='Enter your name.';return;}
+  $('aGo').disabled=true; msg.textContent='...';
+  const r=signup?await sb.auth.signUp({email,password,options:{data:{name}}}):await sb.auth.signInWithPassword({email,password});
+  $('aGo').disabled=false;
+  if(r.error){msg.textContent=r.error.message;return;}
+  if(!r.data.session){msg.style.color='#b26a00';msg.textContent='Account created. Check your email to confirm, then sign in.';authMode(false);return;}
+  startApp(r.data.session.user);
+};
+$('signout').onclick=async e=>{
+  e.preventDefault();
+  if(queue.length&&!confirm(queue.length+' sale(s) have not synced yet and will be lost if you sign out. Sign out anyway?')) return;
+  await sb.auth.signOut(); user=null; events=[]; queue=[]; $('auth').classList.remove('hidden');
+};
+function startApp(u){
+  user=u;
+  try{events=JSON.parse(localStorage.getItem('ev.'+u.id)||'[]');queue=JSON.parse(localStorage.getItem('q.'+u.id)||'[]');}catch(e){events=[];queue=[];}
+  $('who').textContent=(u.user_metadata&&u.user_metadata.name)||u.email;
+  // one-time import of sales saved on this phone before logins existed
+  try{
+    const old=JSON.parse(localStorage.getItem(LEGACY)||'[]');
+    if(old.length&&confirm('Import the '+old.length+' sales saved on this phone from before logins into THIS account?')){
+      old.forEach(o=>{ const ev={id:uid(),b:OLD[o.b]||o.b,t:o.t,amt:o.amt===undefined?null:o.amt,ideal:o.ideal!==undefined?o.ideal:((MAP[OLD[o.b]||o.b]||{}).price||0)};
+        if(MAP[ev.b]){events.push(ev);queue.push({op:'u',ev:{...ev}});} });
+      localStorage.removeItem(LEGACY);
+    }
+  }catch(e){}
+  persist(); $('auth').classList.add('hidden'); cur='count'; show('count');
+  flush().then(pull);
+}
+setInterval(()=>{ if(user) flush(); },15000);
+window.addEventListener('online',()=>{ if(user) flush().then(pull); });
+(async()=>{
+  authMode(false);
+  if(!sb){ $('aMsg').textContent=configured?'Could not load login library (check internet).':'Not connected yet: paste Supabase URL and key at top of script.'; return; }
+  const {data}=await sb.auth.getSession();
+  if(data.session) startApp(data.session.user);
+})();
 </script>
 </body>
 </html>
